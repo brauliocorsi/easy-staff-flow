@@ -86,7 +86,7 @@ export function EmployeeCard({ employee, onClick }: Props) {
     <Card
       className={`cursor-pointer transition-all hover:shadow-md hover:scale-[1.02] active:scale-[0.98] ${
         isOnVacation ? "opacity-60 border-dashed border-success/40" : ""
-      } ${isDayOff && !isOnVacation ? "opacity-60 border-dashed border-muted-foreground/30" : ""
+      } ${isDayOff && !isOnVacation ? "border-dashed border-muted-foreground/30" : ""
       } ${late ? "border-destructive bg-destructive/5 shadow-destructive/20" : ""}`}
       onClick={() => onClick(employee)}
     >
@@ -145,7 +145,17 @@ export function EmployeeCard({ employee, onClick }: Props) {
             )}
           </div>
         )}
-        {(isDayOff || isOnVacation) && employee.punches && (
+        {isDayOff && !isOnVacation && (
+          <div className="flex flex-col items-center gap-1 w-full">
+            <p className="text-xs font-medium text-muted-foreground">
+              {NEXT_ACTION[employee.today_status] ?? NEXT_ACTION.clock_in}
+            </p>
+            {employee.punches && (
+              <TodayPunches punches={employee.punches} isPartTime={employee.is_part_time} />
+            )}
+          </div>
+        )}
+        {isOnVacation && employee.punches && (
           <div className="w-full">
             <TodayPunches punches={employee.punches} isPartTime={employee.is_part_time} />
           </div>
