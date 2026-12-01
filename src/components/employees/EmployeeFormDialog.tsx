@@ -98,7 +98,6 @@ export function EmployeeFormDialog({ open, onClose, employee }: Props) {
       schedule_template_id: rest.schedule_template_id || null,
       department_id: rest.department_id || null,
       birth_date: rest.birth_date || null,
-      nif: rest.nif || null,
       niss: rest.niss || null,
       phone: rest.phone || null,
       pin_code: rest.pin_code || null,
@@ -106,6 +105,9 @@ export function EmployeeFormDialog({ open, onClose, employee }: Props) {
       cidade: rest.cidade || null,
       distrito: rest.distrito || null,
       codigo_postal: rest.codigo_postal || null,
+      email: rest.email.trim(),
+      nif: rest.nif.trim() || null,
+      position: rest.position.trim() || "Não definido",
     };
     if (isAdmin) {
       payload.hourly_rate = hourly_rate ? parseFloat(String(hourly_rate)) : null;
@@ -123,7 +125,15 @@ export function EmployeeFormDialog({ open, onClose, employee }: Props) {
       }
       onClose();
     } catch (err: any) {
-      toast.error(err.message || "Erro ao salvar funcionário");
+      const msg = String(err?.message || "");
+      console.error("Erro ao gravar colaborador:", err);
+      if (msg.includes("employees_cpf_key")) {
+        toast.error("Já existe um colaborador com este NIF. Procure-o na lista (pode estar inativo) ou corrija o NIF.");
+      } else if (msg.includes("row-level security") || msg.includes("permission denied")) {
+        toast.error("A sua conta não tem permissão para registar colaboradores. Só administradores o podem fazer.");
+      } else {
+        toast.error(`Não foi possível gravar: ${msg || "erro desconhecido"}`);
+      }
     }
   };
 
