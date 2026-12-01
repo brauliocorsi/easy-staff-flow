@@ -39,6 +39,48 @@ Deno.serve(async (req) => {
 
     const { action, userId, displayName, email, password } = await req.json();
 
+    if (action === "create") {
+      const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+      const normalizedDisplayName = typeof displayName === "string" ? displayName.trim() : "";
+
+      if (!normalizedEmail || !normalizedDisplayName || typeof password !== "string") {
+        return new Response(JSON.stringify({ error: "Preencha o nome, o email e a senha." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (password.length < 6) {
+        return new Response(JSON.stringify({ error: "A senha deve ter pelo menos 6 caracteres." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // Admin-provisioned account: public signup stays disabled and no confirmation email is sent.
+      const { data, error } = await supabaseAdmin.auth.admin.createUser({
+        email: normalizedEmail,
+        password,
+        email_confirm: true,
+        user_metadata: { display_name: normalizedDisplayName },
+      });
+      if (error) {
+        const duplicateEmail = error.message.toLowerCase().includes("already") &&
+          error.message.toLowerCase().includes("registered");
+        return new Response(JSON.stringify({
+          error: duplicateEmail
+            ? "Já existe um utilizador com este email."
+            : `Não foi possível criar o utilizador: ${error.message}`,
+        }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      return new Response(JSON.stringify({ success: true, userId: data.user.id }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     if (action === "delete") {
       // Delete profile, roles, then auth user
       await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);

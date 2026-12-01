@@ -8,7 +8,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { EditUserDialog } from "./EditUserDialog";
 import { UserPlus, Loader2, Users, Shield, Link, Unlink, Pencil, Trash2 } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -20,7 +19,6 @@ export function UserManager() {
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [loading, setLoading] = useState(false);
-  const { signUp } = useAuth();
   const queryClient = useQueryClient();
   const [editUser, setEditUser] = useState<{ id: string; display_name: string | null } | null>(null);
 
@@ -92,12 +90,34 @@ export function UserManager() {
     }
     setLoading(true);
     try {
-      const { error } = await signUp(email, password, displayName);
-      if (error) throw error;
-      toast.success("Utilizador criado! Um email de confirmação foi enviado.");
+      const { data, error } = await supabase.functions.invoke("admin-manage-user", {
+        body: {
+          action: "create",
+          email: email.trim(),
+          password,
+          displayName: displayName.trim(),
+        },
+      });
+      if (error) {
+        let message = error.message;
+        try {
+          const body = await error.context?.json();
+          if (body?.error) message = body.error;
+        } catch {
+          // Keep the original error when the response has no JSON body.
+        }
+        throw new Error(message);
+      }
+      if (data?.error) throw new Error(data.error);
+
+      toast.success("Utilizador criado com sucesso. Já pode iniciar sessão.");
       setEmail("");
       setPassword("");
       setDisplayName("");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-profiles"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-user-roles"] }),
+      ]);
     } catch (err: any) {
       toast.error(err.message || "Erro ao criar utilizador");
     } finally {
