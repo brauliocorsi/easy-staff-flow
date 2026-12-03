@@ -25,6 +25,7 @@ import {
   Timer,
   Bug,
   KanbanSquare,
+  Wallet,
 } from "lucide-react";
 import {
   Sidebar,
@@ -64,6 +65,7 @@ const menuGroups = [
       { title: "Relógio de Ponto", icon: Clock, path: "/ponto" },
       { title: "Relatório de Ponto", icon: BarChart3, path: "/relatorios/ponto" },
       { title: "Banco de Horas", icon: Timer, path: "/banco-horas" },
+      { title: "Adiantamentos", icon: Wallet, path: "/adiantamentos", adminOnly: true },
       { title: "Registro de Faltas", icon: CalendarX, path: "/faltas" },
     ],
   },
@@ -119,7 +121,12 @@ export function AppSidebar() {
   const { signOut, user } = useAuth();
   const isSuperAdmin = user?.email === "brauliocorsi@upmoveis.pt";
   const { data: isAdmin } = useIsAdmin();
-  const visibleGroups = menuGroups.filter((g) => !("adminOnly" in g && g.adminOnly) || !!isAdmin);
+  const visibleGroups = menuGroups
+    .filter((g) => !("adminOnly" in g && g.adminOnly) || !!isAdmin)
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !("adminOnly" in item && item.adminOnly) || !!isAdmin),
+    }));
 
   const handleSignOut = async () => {
     await signOut();

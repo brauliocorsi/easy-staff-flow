@@ -53,6 +53,13 @@ não publicar automaticamente. Histórico sempre consultável.
       entrada antecipada separada) e Fecho (lista de verificação).
 - [~] Acessibilidade: contraste, teclado, foco, rótulos, tabelas responsivas.
 
+## Adiantamentos de salário (CONCLUÍDO)
+- [x] Criar a tabela, acessos e aviso administrativo, sem alterar módulos existentes.
+- [x] Permitir pedidos e consulta pelo portal com PIN.
+- [x] Criar a página administrativa `/adiantamentos`, navegação e histórico no perfil.
+- [x] Mostrar totais e detalhes nos relatórios e exportações, sem alterar cálculos de horas.
+- [x] Validar testes, tipos, compilação e fluxos principais; não publicar.
+
 ## Por fazer (checkpoint)
 - Substituir os blocos locais de vazio/carregamento/erro por `LoadingState`/`EmptyState`/`ErrorState`
   e as barras de filtro por `FilterBar` em todas as rotas.

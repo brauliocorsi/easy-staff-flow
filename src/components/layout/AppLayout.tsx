@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "./AppSidebar";
-import { Bell, CheckCheck, LogOut, CalendarOff } from "lucide-react";
+import { Bell, CheckCheck, LogOut, CalendarOff, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -18,6 +18,7 @@ import { BugReportButton } from "@/components/BugReportButton";
 const notificationIcons: Record<string, typeof Bell> = {
   early_leave: LogOut,
   absence_detected: CalendarOff,
+  salary_advance_request: Wallet,
 };
 
 interface AppLayoutProps {
@@ -110,6 +111,10 @@ export function AppLayout({ children }: AppLayoutProps) {
                               key={notif.id}
                               onClick={() => {
                                 if (!notif.read) markReadMutation.mutate(notif.id);
+                                if (notif.type === "salary_advance_request") {
+                                  setOpen(false);
+                                  navigate("/adiantamentos");
+                                }
                               }}
                               className={`w-full text-left px-4 py-3 flex gap-3 items-start transition-colors hover:bg-muted/50 ${
                                 !notif.read ? "bg-primary/5" : ""

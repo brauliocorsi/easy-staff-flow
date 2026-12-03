@@ -10,6 +10,7 @@ import { FileSpreadsheet, FileText, Download } from "lucide-react";
 import jsPDF from "jspdf";
 import ExcelJS from "exceljs";
 import { calculateWorkday, formatPunchTime, isPartTimeSchedule, minutesToHoursLabel, resolveTolerances, type Tolerances } from "@/lib/timeClock";
+import { formatSalaryAmount, sumApprovedAdvances, type SalaryAdvance } from "@/lib/salaryAdvances";
 
 const MONTHS = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -71,6 +72,14 @@ export function MonthlyExportDialog() {
         .lte("record_date", endStr);
       if (recErr) throw recErr;
 
+      const { data: allAdvances, error: advancesError } = await supabase
+        .from("salary_advances")
+        .select("*")
+        .eq("status", "approved")
+        .eq("payroll_month", startStr)
+        .order("requested_date");
+      if (advancesError) throw advancesError;
+
       // Fetch schedule template days
       const templateIds = [...new Set(filteredEmployees.map((e) => e.schedule_template_id).filter(Boolean))];
       let allTemplateDays: any[] = [];
@@ -113,10 +122,13 @@ export function MonthlyExportDialog() {
         totalOvertime: number;
         totalLate: number;
         absences: number;
+        advances: SalaryAdvance[];
+        totalAdvances: number;
       }[] = [];
 
       for (const emp of filteredEmployees) {
         const empRecords = (allRecords || []).filter((r) => r.employee_id === emp.id);
+        const empAdvances = ((allAdvances || []) as SalaryAdvance[]).filter((advance) => advance.employee_id === emp.id);
         const recordMap = new Map(empRecords.map((r) => [r.record_date, r]));
         const schedDays = emp.schedule_template_id ? templateDayMap.get(emp.schedule_template_id) : null;
         const tol = emp.schedule_template_id ? templateMap.get(emp.schedule_template_id) : null;
@@ -171,6 +183,8 @@ export function MonthlyExportDialog() {
           totalOvertime,
           totalLate,
           absences,
+          advances: empAdvances,
+          totalAdvances: sumApprovedAdvances(empAdvances),
         });
       }
 
@@ -189,15 +203,17 @@ export function MonthlyExportDialog() {
     wsSummary.addRow(["Relatório Mensal de Ponto", "", "", "", "", ""]);
     wsSummary.addRow([`Mês: ${MONTHS[month]} ${year}`, `Setor: ${deptName}`]);
     wsSummary.addRow([]);
-    wsSummary.addRow(["Funcionário", "Cargo", "Setor", "Total Trabalhado", "Horas Extra", "Atrasos", "Faltas"]);
+    wsSummary.addRow(["Funcionário", "Cargo", "Setor", "Total Trabalhado", "Horas Extra", "Atrasos", "Faltas", "Adiantamentos aprovados (€)", "Detalhe dos adiantamentos"]);
     data.forEach((e) => {
       wsSummary.addRow([
         e.empName, e.empPosition, e.empDept,
         minutesToHHMM(e.totalWorked), minutesToHHMM(e.totalOvertime),
         minutesToHHMM(e.totalLate), e.absences,
+        e.totalAdvances,
+        e.advances.map((advance) => `${format(new Date(`${advance.requested_date}T12:00:00`), "dd/MM/yyyy")}: ${formatSalaryAmount(advance.amount)}${advance.decision_note ? ` — ${advance.decision_note}` : ""}`).join("\n") || "—",
       ]);
     });
-    [30, 20, 20, 16, 14, 14, 10].forEach((w, i) => { wsSummary.getColumn(i + 1).width = w; });
+    [30, 20, 20, 16, 14, 14, 10, 24, 55].forEach((w, i) => { wsSummary.getColumn(i + 1).width = w; });
 
     // Detail sheet per employee
     for (const emp of data) {
@@ -221,6 +237,15 @@ export function MonthlyExportDialog() {
       });
       wsDetail.addRow([]);
       wsDetail.addRow(["", "", "", "", "Totais:", minutesToHHMM(emp.totalWorked), minutesToHHMM(emp.totalOvertime), minutesToHHMM(emp.totalLate), `${emp.absences} faltas`]);
+      wsDetail.addRow([]);
+      wsDetail.addRow(["Adiantamentos aprovados (mês)", emp.totalAdvances]);
+      emp.advances.forEach((advance) => {
+        wsDetail.addRow([
+          format(new Date(`${advance.requested_date}T12:00:00`), "dd/MM/yyyy"),
+          advance.amount,
+          advance.decision_note || advance.reason || "—",
+        ]);
+      });
       [16, 10, 14, 16, 10, 10, 10, 10, 12].forEach((w, i) => { wsDetail.getColumn(i + 1).width = w; });
     }
 
@@ -253,8 +278,8 @@ export function MonthlyExportDialog() {
     doc.setFontSize(9);
     let y = 40;
     doc.setFont("helvetica", "bold");
-    ["Funcionário", "Cargo", "Setor", "Trabalhado", "H. Extra", "Atrasos", "Faltas"].forEach((h, i) => {
-      const xs = [margin, margin + 55, margin + 100, margin + 145, margin + 175, margin + 200, margin + 225];
+    ["Funcionário", "Cargo", "Setor", "Trabalhado", "H. Extra", "Atrasos", "Faltas", "Adiant."].forEach((h, i) => {
+      const xs = [margin, margin + 48, margin + 88, margin + 128, margin + 155, margin + 180, margin + 205, margin + 230];
       doc.text(h, xs[i], y);
     });
     doc.setFont("helvetica", "normal");
@@ -262,8 +287,8 @@ export function MonthlyExportDialog() {
 
     data.forEach((emp) => {
       if (y > pageH - 15) { doc.addPage(); y = 20; }
-      const xs = [margin, margin + 55, margin + 100, margin + 145, margin + 175, margin + 200, margin + 225];
-      [emp.empName, emp.empPosition, emp.empDept, minutesToHHMM(emp.totalWorked), minutesToHHMM(emp.totalOvertime), minutesToHHMM(emp.totalLate), String(emp.absences)].forEach((v, i) => {
+      const xs = [margin, margin + 48, margin + 88, margin + 128, margin + 155, margin + 180, margin + 205, margin + 230];
+      [emp.empName, emp.empPosition, emp.empDept, minutesToHHMM(emp.totalWorked), minutesToHHMM(emp.totalOvertime), minutesToHHMM(emp.totalLate), String(emp.absences), formatSalaryAmount(emp.totalAdvances).replace(/\s/g, " ")].forEach((v, i) => {
         doc.text(v, xs[i], y);
       });
       y += rowH;
@@ -317,6 +342,19 @@ export function MonthlyExportDialog() {
         x += colWidths[5 + i];
       });
       doc.setFont("helvetica", "normal");
+
+      y += 10;
+      if (y > pageH - 25) { doc.addPage(); y = 20; }
+      doc.setFont("helvetica", "bold");
+      doc.text(`Adiantamentos aprovados (mês): ${formatSalaryAmount(emp.totalAdvances).replace(/\s/g, " ")}`, margin, y);
+      doc.setFont("helvetica", "normal");
+      y += 6;
+      emp.advances.forEach((advance) => {
+        if (y > pageH - 15) { doc.addPage(); y = 20; }
+        const note = advance.decision_note || advance.reason || "";
+        doc.text(`${format(new Date(`${advance.requested_date}T12:00:00`), "dd/MM/yyyy")} — ${formatSalaryAmount(advance.amount).replace(/\s/g, " ")}${note ? ` — ${note}` : ""}`, margin, y);
+        y += 6;
+      });
     }
 
     doc.save(`ponto_${MONTHS[month]}_${year}.pdf`);

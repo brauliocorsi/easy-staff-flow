@@ -18,6 +18,7 @@ import {
 import { format } from "date-fns";
 import { isVacationEnjoyed } from "@/lib/vacationStatus";
 import { SignedFileLink } from "@/components/storage/SignedFileLink";
+import { EmployeeSalaryAdvanceHistory } from "@/components/salary-advances/EmployeeSalaryAdvanceHistory";
 
 const statusMap: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   active: { label: "Ativo", variant: "default" },
@@ -514,6 +515,8 @@ export default function EmployeeProfile() {
                 )}
               </CardContent>
             </Card>
+
+            <EmployeeSalaryAdvanceHistory employeeId={employee.id} />
 
             {/* Meetings */}
             <Card>

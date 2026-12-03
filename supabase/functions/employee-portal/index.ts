@@ -16,7 +16,7 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    const { pin, action, employee_id, suggestion, evaluation_id, evaluation_data, maintenance_log } = await req.json();
+    const { pin, action, employee_id, suggestion, evaluation_id, evaluation_data, maintenance_log, amount, reason, requested_date } = await req.json();
 
     // Action: authenticate with PIN
     if (action === "login") {
@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
       }
 
       // Fetch related data
-      const [absences, warnings, vacations, meetings, contracts, trainings, epis, tools, maintenanceLogs, maintenanceTasks, timeClockRecords] = await Promise.all([
+      const [absences, warnings, vacations, meetings, contracts, trainings, epis, tools, maintenanceLogs, maintenanceTasks, timeClockRecords, salaryAdvances] = await Promise.all([
         supabase.from("absences").select("*").eq("employee_id", emp.id).order("absence_date", { ascending: false }),
         supabase.from("warnings").select("*").eq("employee_id", emp.id).order("warning_date", { ascending: false }),
         supabase.from("vacation_requests").select("*").eq("employee_id", emp.id).order("year", { ascending: false }),
@@ -52,6 +52,7 @@ Deno.serve(async (req) => {
         supabase.from("maintenance_logs").select("*, machines(id, name, checklist_template)").eq("employee_id", emp.id).order("completed_date", { ascending: false }),
         supabase.from("maintenance_tasks").select("*, machines(id, name, location, checklist_template)").eq("employee_id", emp.id).eq("is_active", true).order("created_at", { ascending: false }),
         supabase.from("time_clock_records").select("*").eq("employee_id", emp.id).order("record_date", { ascending: false }).limit(60),
+        supabase.from("salary_advances").select("*").eq("employee_id", emp.id).order("requested_at", { ascending: false }),
       ]);
 
       // Time bank balance: sum effective_minutes of approved/paid movements
@@ -208,11 +209,92 @@ Deno.serve(async (req) => {
         maintenance_logs: maintenanceLogs.data || [],
         maintenance_tasks: maintenanceTasks.data || [],
         time_clock_records: timeClockRecords.data || [],
+        salary_advances: salaryAdvances.data || [],
         leaders,
         time_bank_balance_minutes: timeBankBalanceMinutes,
         time_bank_month_minutes: timeBankMonthMinutes,
         time_bank_accumulated_minutes: timeBankAccumulatedMinutes,
       }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Actions: salary advances, always resolved from the validated PIN
+    if (action === "list_salary_advances" || action === "request_salary_advance") {
+      if (typeof pin !== "string" || !/^\d{4}$/.test(pin)) {
+        return new Response(JSON.stringify({ error: "PIN inválido" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: pinEmployee, error: pinError } = await supabase
+        .from("employees")
+        .select("id")
+        .eq("pin_code", pin)
+        .in("status", ["active", "on_leave"])
+        .maybeSingle();
+
+      if (pinError || !pinEmployee) {
+        return new Response(JSON.stringify({ error: "PIN não encontrado" }), {
+          status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      if (action === "list_salary_advances") {
+        const { data, error } = await supabase
+          .from("salary_advances")
+          .select("*")
+          .eq("employee_id", pinEmployee.id)
+          .order("requested_at", { ascending: false });
+        if (error) throw error;
+        return new Response(JSON.stringify({ salary_advances: data || [] }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const numericAmount = Number(amount);
+      if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 5000) {
+        return new Response(JSON.stringify({ error: "O valor deve ser superior a 0 € e não exceder 5000 €." }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (Math.abs(numericAmount * 100 - Math.round(numericAmount * 100)) > 1e-8) {
+        return new Response(JSON.stringify({ error: "Indique no máximo duas casas decimais." }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(requested_date || ""));
+      const parsedDate = dateMatch
+        ? new Date(Date.UTC(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3])))
+        : null;
+      if (!dateMatch || !parsedDate
+        || parsedDate.getUTCFullYear() !== Number(dateMatch[1])
+        || parsedDate.getUTCMonth() !== Number(dateMatch[2]) - 1
+        || parsedDate.getUTCDate() !== Number(dateMatch[3])) {
+        return new Response(JSON.stringify({ error: "Data pretendida inválida." }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (reason != null && (typeof reason !== "string" || reason.length > 1000)) {
+        return new Response(JSON.stringify({ error: "O motivo deve ter no máximo 1000 caracteres." }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: salaryAdvance, error } = await supabase
+        .from("salary_advances")
+        .insert({
+          employee_id: pinEmployee.id,
+          amount: numericAmount,
+          requested_date,
+          reason: typeof reason === "string" && reason.trim() ? reason.trim() : null,
+          status: "pending",
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+
+      return new Response(JSON.stringify({ success: true, salary_advance: salaryAdvance }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

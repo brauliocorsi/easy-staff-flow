@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { TimeClockRecordDialog } from "@/components/timeclock/TimeClockRecordDialog";
 import { DailyOverviewTable } from "@/components/timeclock/DailyOverviewTable";
 import { MonthlyExportDialog } from "@/components/timeclock/MonthlyExportDialog";
+import { ApprovedAdvancesCard } from "@/components/salary-advances/SalaryAdvanceShared";
 import { calculateWorkday, formatPunchTime, isPartTimeSchedule, minutesToHoursLabel, resolveTolerances, type Tolerances } from "@/lib/timeClock";
 
 type PeriodType = "day" | "week" | "month";
@@ -239,7 +240,7 @@ export default function TimeClockReport() {
 
         {/* Summary Cards */}
         {employeeId && reportRows.length > 0 && (
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
             <Card>
               <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1"><Clock className="h-4 w-4" />Total Previsto</CardTitle></CardHeader>
               <CardContent><p className="text-2xl font-bold text-muted-foreground">{minutesToHHMM(summary.totalScheduled)}</p></CardContent>
@@ -260,6 +261,7 @@ export default function TimeClockReport() {
               <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Faltas</CardTitle></CardHeader>
               <CardContent><p className="text-2xl font-bold text-destructive">{summary.absences}</p></CardContent>
             </Card>
+            <ApprovedAdvancesCard employeeId={employeeId} payrollMonth={format(startOfMonth(selectedDate), "yyyy-MM-dd")} />
           </div>
         )}
 

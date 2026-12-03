@@ -16,7 +16,7 @@ import {
   Loader2, Lock, AlertTriangle, Palmtree, CalendarCheck2, FileText, Star,
   MessageSquarePlus, User, Mail, Phone, Calendar, Briefcase, GraduationCap,
   Clock, LogOut, TrendingUp, TrendingDown, Sparkles, Printer, ClipboardList,
-  Wrench, HardHat, ShieldCheck, ChevronRight,
+  Wrench, HardHat, ShieldCheck, ChevronRight, Wallet,
 } from "lucide-react";
 import { isVacationEnjoyed } from "@/lib/vacationStatus";
 import { format } from "date-fns";
@@ -24,6 +24,8 @@ import { pt } from "date-fns/locale";
 import { generateVacationMapPdf } from "@/lib/generateVacationMapPdf";
 import { toast } from "sonner";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { SalaryAdvanceStatusBadge } from "@/components/salary-advances/SalaryAdvanceShared";
+import { formatSalaryAmount, parseSalaryAmount, validateSalaryAdvance, type SalaryAdvance } from "@/lib/salaryAdvances";
 
 const DAYS_OF_WEEK = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const freqMap: Record<string, string> = { daily: "Diária", weekly: "Semanal", monthly: "Mensal" };
@@ -82,6 +84,15 @@ export default function EmployeePortal() {
   const [maintenanceSubmitting, setMaintenanceSubmitting] = useState(false);
   const [checklistData, setChecklistData] = useState<Record<string, any>>({});
   const [maintenanceNotes, setMaintenanceNotes] = useState("");
+
+  // Salary advances
+  const [advanceOpen, setAdvanceOpen] = useState(false);
+  const [advanceSubmitting, setAdvanceSubmitting] = useState(false);
+  const [advanceForm, setAdvanceForm] = useState({
+    amount: "",
+    requested_date: format(new Date(), "yyyy-MM-dd"),
+    reason: "",
+  });
 
   const handleLogin = async () => {
     if (pin.length !== 4) return;
@@ -164,6 +175,37 @@ export default function EmployeePortal() {
       toast.error(err.message || "Erro ao enviar");
     } finally {
       setSuggestSubmitting(false);
+    }
+  };
+
+  const handleRequestAdvance = async () => {
+    const amount = parseSalaryAmount(advanceForm.amount);
+    const validation = validateSalaryAdvance(amount, advanceForm.requested_date);
+    if (validation) { toast.error(validation); return; }
+    setAdvanceSubmitting(true);
+    try {
+      const { data: res, error } = await supabase.functions.invoke("employee-portal", {
+        body: {
+          action: "request_salary_advance",
+          pin,
+          amount,
+          requested_date: advanceForm.requested_date,
+          reason: advanceForm.reason.trim() || null,
+        },
+      });
+      if (error) throw error;
+      if (res?.error) throw new Error(res.error);
+      setData((current: any) => ({
+        ...current,
+        salary_advances: [res.salary_advance, ...(current?.salary_advances || [])],
+      }));
+      setAdvanceOpen(false);
+      setAdvanceForm({ amount: "", requested_date: format(new Date(), "yyyy-MM-dd"), reason: "" });
+      toast.success("Pedido enviado. Aguarda aprovação.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível enviar o pedido.");
+    } finally {
+      setAdvanceSubmitting(false);
     }
   };
 
@@ -512,6 +554,34 @@ export default function EmployeePortal() {
           })()}
         </SectionCard>
 
+        {/* Salary advances */}
+        <SectionCard title="Adiantamentos" icon={Wallet} tone="primary" count={(data.salary_advances || []).length}>
+          <div className="mb-3 flex justify-end">
+            <Button size="sm" onClick={() => setAdvanceOpen(true)}>
+              <Wallet className="mr-1.5 h-4 w-4" /> Pedir adiantamento
+            </Button>
+          </div>
+          {(data.salary_advances || []).length === 0 ? <EmptyText label="Sem pedidos de adiantamento." /> : (
+            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              {(data.salary_advances as SalaryAdvance[]).map((advance) => (
+                <div key={advance.id} className="rounded-lg border p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold">{formatSalaryAmount(advance.amount)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Pedido em {format(new Date(advance.requested_at), "dd/MM/yyyy")} · Para {format(new Date(`${advance.requested_date}T12:00:00`), "dd/MM/yyyy")}
+                      </p>
+                    </div>
+                    <SalaryAdvanceStatusBadge status={advance.status} />
+                  </div>
+                  {advance.reason && <p className="mt-2 text-xs text-muted-foreground">Motivo: {advance.reason}</p>}
+                  {advance.decision_note && <p className="mt-1 text-xs text-muted-foreground">Nota: {advance.decision_note}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+        </SectionCard>
+
         {/* Trainings */}
         <SectionCard title="Formação" icon={GraduationCap} tone="primary" count={curTrainings.length}
           extra={`${trainingHours}h / 40h`}>
@@ -748,6 +818,55 @@ export default function EmployeePortal() {
             <Button onClick={handleSubmitSuggestion} disabled={suggestSubmitting}>
               {suggestSubmitting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
               Enviar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Salary Advance Dialog */}
+      <Dialog open={advanceOpen} onOpenChange={setAdvanceOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Wallet className="h-5 w-5 text-primary" /> Pedir adiantamento</DialogTitle>
+            <DialogDescription>O pedido será enviado ao responsável para aprovação.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="advance-amount">Valor (€) *</Label>
+              <Input
+                id="advance-amount"
+                inputMode="decimal"
+                value={advanceForm.amount}
+                onChange={(event) => setAdvanceForm((form) => ({ ...form, amount: event.target.value }))}
+                placeholder="0,00"
+                autoFocus
+              />
+              <p className="text-xs text-muted-foreground">Valor máximo: 5 000,00 €.</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="advance-date">Data pretendida *</Label>
+              <Input
+                id="advance-date"
+                type="date"
+                value={advanceForm.requested_date}
+                onChange={(event) => setAdvanceForm((form) => ({ ...form, requested_date: event.target.value }))}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="advance-reason">Motivo (opcional)</Label>
+              <Textarea
+                id="advance-reason"
+                rows={3}
+                maxLength={1000}
+                value={advanceForm.reason}
+                onChange={(event) => setAdvanceForm((form) => ({ ...form, reason: event.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAdvanceOpen(false)}>Cancelar</Button>
+            <Button onClick={handleRequestAdvance} disabled={advanceSubmitting}>
+              {advanceSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Enviar pedido
             </Button>
           </DialogFooter>
         </DialogContent>

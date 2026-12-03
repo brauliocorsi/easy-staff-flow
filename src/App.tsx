@@ -36,6 +36,7 @@ import Purchases from "./pages/Purchases";
 import ServiceOrders from "./pages/ServiceOrders";
 import BugReports from "./pages/BugReports";
 import Mural from "./pages/Mural";
+import SalaryAdvances from "./pages/SalaryAdvances";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -78,6 +79,7 @@ const App = () => (
             <Route path="/assistencias" element={<ProtectedRoute><ServiceOrders /></ProtectedRoute>} />
             <Route path="/bugs" element={<ProtectedRoute><BugReports /></ProtectedRoute>} />
             <Route path="/mural" element={<ProtectedRoute><Mural /></ProtectedRoute>} />
+            <Route path="/adiantamentos" element={<ProtectedRoute><SalaryAdvances /></ProtectedRoute>} />
             <Route path="/configuracoes" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>

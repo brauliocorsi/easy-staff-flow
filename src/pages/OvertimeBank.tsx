@@ -33,6 +33,8 @@ import { UseBankHoursDialog } from "@/components/timeclock/UseBankHoursDialog";
 import { MonthlyClosureTab } from "@/components/timeclock/MonthlyClosureTab";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { cn } from "@/lib/utils";
+import { useApprovedSalaryAdvances } from "@/hooks/useSalaryAdvances";
+import { ApprovedAdvancesCard, ApprovedAdvancesInline } from "@/components/salary-advances/SalaryAdvanceShared";
 
 type DayRow = {
   date: string;
@@ -103,6 +105,14 @@ export default function OvertimeBank() {
 
   const rangeStart = format(startOfMonth(new Date(year, month)), "yyyy-MM-dd");
   const rangeEnd = format(endOfMonth(new Date(year, month)), "yyyy-MM-dd");
+  const { data: monthSalaryAdvances = [] } = useApprovedSalaryAdvances(rangeStart);
+  const salaryAdvancesByEmployee = useMemo(() => {
+    const grouped = new Map<string, typeof monthSalaryAdvances>();
+    monthSalaryAdvances.forEach((advance) => {
+      grouped.set(advance.employee_id, [...(grouped.get(advance.employee_id) || []), advance]);
+    });
+    return grouped;
+  }, [monthSalaryAdvances]);
 
   const prevMonthDate = new Date(year, month - 1, 1);
   const prevRangeStart = format(startOfMonth(prevMonthDate), "yyyy-MM-dd");
@@ -715,6 +725,7 @@ export default function OvertimeBank() {
                           </Tooltip>
                         </TooltipProvider>
                       </TableHead>
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-semibold">Adiantamentos (mês)</TableHead>
                       <TableHead className="w-10"></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -763,6 +774,9 @@ export default function OvertimeBank() {
                             );
                           })()}
                         </TableCell>
+                        <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
+                          <ApprovedAdvancesInline advances={salaryAdvancesByEmployee.get(e.id) || []} />
+                        </TableCell>
                         <TableCell className="text-right pr-4">
                           <ChevronRight className="h-4 w-4 text-muted-foreground/50 ml-auto" />
                         </TableCell>
@@ -770,7 +784,7 @@ export default function OvertimeBank() {
                     ))}
                     {(!filteredEmployees || filteredEmployees.length === 0) && (
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center text-muted-foreground py-10 text-sm">
+                        <TableCell colSpan={6} className="text-center text-muted-foreground py-10 text-sm">
                           {employeeQuery ? "Nenhum colaborador encontrado" : "Sem dados disponíveis"}
                         </TableCell>
                       </TableRow>
@@ -783,6 +797,7 @@ export default function OvertimeBank() {
                         <TableCell className="text-right text-sm tabular-nums text-primary">
                           {exceptionalApprovedTotal > 0 ? "+" : ""}{minutesToHHMM(exceptionalApprovedTotal)}
                         </TableCell>
+                        <TableCell />
                         <TableCell />
                       </TableRow>
                     )}
@@ -879,6 +894,8 @@ export default function OvertimeBank() {
                     }
                   />
                 </div>
+
+                <ApprovedAdvancesCard employeeId={selectedEmployee} payrollMonth={rangeStart} />
 
                 <Card className="border-border/60 shadow-sm">
                   <CardHeader className="pb-3">

@@ -15,6 +15,13 @@
       "when": 1796139907368,
       "tag": "0001_tighten_reference_table_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796328024886,
+      "tag": "0002_create_salary_advances",
+      "breakpoints": true
     }
   ]
 }

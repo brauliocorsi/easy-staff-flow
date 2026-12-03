@@ -10,6 +10,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { useHolidays } from "@/hooks/useHolidays";
 import { evaluateDay, formatPunchTime, isPartTimeSchedule } from "@/lib/timeClock";
 import { cn } from "@/lib/utils";
+import { formatSalaryAmount, sumApprovedAdvances, type SalaryAdvance } from "@/lib/salaryAdvances";
 
 type DayKind = "worked" | "incomplete" | "absence" | "off" | "holiday" | "vacation" | "future";
 
@@ -65,19 +66,20 @@ export function EmployeeMonthCalendarDialog({ open, onOpenChange, employeeId, em
   const { data, isLoading } = useQuery({
     queryKey: ["employee-month-calendar", employeeId, s],
     queryFn: async () => {
-      const [emp, recs, abs, vac, indiv] = await Promise.all([
+      const [emp, recs, abs, vac, indiv, advances] = await Promise.all([
         supabase.from("employees").select("first_name,last_name,position,nif,schedule_template_id,departments(name)").eq("id", employeeId).single(),
         supabase.from("time_clock_records").select("*").eq("employee_id", employeeId).gte("record_date", s).lte("record_date", e),
         supabase.from("absences").select("absence_date,type,justified").eq("employee_id", employeeId).gte("absence_date", s).lte("absence_date", e),
         supabase.from("vacation_requests").select("start_date,end_date,status").eq("employee_id", employeeId).eq("status", "approved").lte("start_date", e).gte("end_date", s),
         supabase.from("employee_schedules").select("*").eq("employee_id", employeeId),
+        supabase.from("salary_advances").select("*").eq("employee_id", employeeId).eq("status", "approved").eq("payroll_month", s).order("requested_date"),
       ]);
       let tdays: any[] = [];
       if (emp.data?.schedule_template_id) {
         const r = await supabase.from("schedule_template_days").select("*").eq("template_id", emp.data.schedule_template_id);
         tdays = r.data || [];
       }
-      return { emp: emp.data as any, recs: recs.data || [], abs: abs.data || [], vac: vac.data || [], indiv: indiv.data || [], tdays };
+      return { emp: emp.data as any, recs: recs.data || [], abs: abs.data || [], vac: vac.data || [], indiv: indiv.data || [], tdays, advances: (advances.data || []) as SalaryAdvance[] };
     },
     enabled: open,
   });
@@ -176,7 +178,23 @@ export function EmployeeMonthCalendarDialog({ open, onOpenChange, employeeId, em
       y += rh;
     });
 
+    y += 5;
+    if (y > H - 55) { doc.addPage(); y = 20; }
+    const advances = data?.advances ?? [];
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.text(`Adiantamentos aprovados (mês): ${formatSalaryAmount(sumApprovedAdvances(advances)).replace(/\s/g, " ")}`, m, y);
+    doc.setFont("helvetica", "normal");
+    y += 6;
+    advances.forEach((advance) => {
+      if (y > H - 55) { doc.addPage(); y = 20; }
+      const note = advance.decision_note || advance.reason || "";
+      doc.text(`${format(new Date(`${advance.requested_date}T12:00:00`), "dd/MM/yyyy")} — ${formatSalaryAmount(advance.amount).replace(/\s/g, " ")}${note ? ` — ${note}` : ""}`, m, y);
+      y += 6;
+    });
+
     y += 4;
+    if (y > H - 45) { doc.addPage(); y = 20; }
     doc.setFontSize(9);
     doc.text(
       `Resumo: ${counts.worked ?? 0} picados · ${counts.incomplete ?? 0} incompletos · ${counts.absence ?? 0} faltas · ${counts.vacation ?? 0} férias · ${(counts.off ?? 0) + (counts.holiday ?? 0)} folgas/feriados`,

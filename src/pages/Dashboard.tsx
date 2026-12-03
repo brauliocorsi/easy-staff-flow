@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Users, FileText, Clock, AlertTriangle, Palmtree, CalendarX, Handshake, TrendingUp, Bell, CheckCheck, LogOut, CalendarOff, Cake } from "lucide-react";
+import { Users, FileText, Clock, AlertTriangle, Palmtree, CalendarX, Handshake, TrendingUp, Bell, CheckCheck, LogOut, CalendarOff, Cake, Wallet } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,15 +12,18 @@ import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { formatDistanceToNow, format } from "date-fns";
 import { pt } from "date-fns/locale";
 import { toast } from "sonner";
+import { useNavigate } from "react-router-dom";
 
 const notificationIcons: Record<string, typeof Bell> = {
   early_leave: LogOut,
   absence_detected: CalendarOff,
+  salary_advance_request: Wallet,
 };
 
 export default function Dashboard() {
   const { data: isAdmin } = useIsAdmin();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   // Fetch all stats
   const { data: statsData } = useQuery({
@@ -198,7 +201,10 @@ export default function Dashboard() {
                       return (
                         <button
                           key={notif.id}
-                          onClick={() => !notif.read && markReadMutation.mutate(notif.id)}
+                          onClick={() => {
+                            if (!notif.read) markReadMutation.mutate(notif.id);
+                            if (notif.type === "salary_advance_request") navigate("/adiantamentos");
+                          }}
                           className={`w-full text-left px-6 py-4 flex gap-3 items-start transition-colors hover:bg-muted/50 ${
                             !notif.read ? "bg-primary/5" : ""
                           }`}
