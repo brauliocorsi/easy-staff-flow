@@ -10,6 +10,7 @@ import { FileSpreadsheet, FileText, Download } from "lucide-react";
 import jsPDF from "jspdf";
 import ExcelJS from "exceljs";
 import { calculateWorkday, formatPunchTime, isPartTimeSchedule, minutesToHoursLabel, resolveTolerances, type Tolerances } from "@/lib/timeClock";
+import { dayOffWork } from "@/lib/dayOffWork";
 import { formatSalaryAmount, sumApprovedAdvances, type SalaryAdvance } from "@/lib/salaryAdvances";
 
 const MONTHS = [
@@ -65,12 +66,22 @@ export function MonthlyExportDialog() {
     setLoading(true);
     try {
       // Fetch all records for the month
-      const { data: allRecords, error: recErr } = await supabase
-        .from("time_clock_records")
-        .select("*")
-        .gte("record_date", startStr)
-        .lte("record_date", endStr);
-      if (recErr) throw recErr;
+      // Lê o mês inteiro em páginas, para nenhum registo ficar de fora.
+      const allRecords: any[] = [];
+      const PAGE = 1000;
+      for (;;) {
+        const { data: page, error: recErr } = await supabase
+          .from("time_clock_records")
+          .select("*")
+          .gte("record_date", startStr)
+          .lte("record_date", endStr)
+          .order("record_date")
+          .order("id")
+          .range(allRecords.length, allRecords.length + PAGE - 1);
+        if (recErr) throw recErr;
+        if (!page || page.length === 0) break;
+        allRecords.push(...page);
+      }
 
       const { data: allAdvances, error: advancesError } = await supabase
         .from("salary_advances")
@@ -155,6 +166,14 @@ export function MonthlyExportDialog() {
             status = calculated.incomplete ? "Incompleto" : calculated.diff > 0 ? "H. Extra" : calculated.diff < 0 ? "Atrasado" : "Normal";
           }
 
+          // Trabalho em dia de folga (ex.: sábado): mostrar sempre as picagens e as horas.
+          const offWork = isDayOff ? dayOffWork(rec) : null;
+          if (offWork) {
+            workedMinutes = offWork.workedMinutes;
+            overtimeMinutes = offWork.workedMinutes;
+            status = offWork.complete ? "Folga trabalhada" : "Incompleto";
+          }
+
           if (status === "Falta") absences++;
           totalWorked += workedMinutes;
           totalOvertime += overtimeMinutes;
@@ -163,10 +182,10 @@ export function MonthlyExportDialog() {
           return {
             dateStr,
             dayLabel: format(day, "dd/MM EEE", { locale: pt }),
-            clockIn: normalized?.clock_in ?? null,
-            lunchOut: partTime ? null : (normalized?.lunch_out ?? null),
-            lunchIn: partTime ? null : (normalized?.lunch_in ?? null),
-            clockOut: partTime ? (normalized?.lunch_out ?? normalized?.clock_out ?? null) : (normalized?.clock_out ?? null),
+            clockIn: offWork ? offWork.clockIn : normalized?.clock_in ?? null,
+            lunchOut: offWork ? offWork.lunchOut : partTime ? null : (normalized?.lunch_out ?? null),
+            lunchIn: offWork ? offWork.lunchIn : partTime ? null : (normalized?.lunch_in ?? null),
+            clockOut: offWork ? offWork.clockOut : partTime ? (normalized?.lunch_out ?? normalized?.clock_out ?? null) : (normalized?.clock_out ?? null),
             workedMinutes,
             overtimeMinutes,
             lateMinutes,
@@ -246,7 +265,7 @@ export function MonthlyExportDialog() {
           advance.decision_note || advance.reason || "—",
         ]);
       });
-      [16, 10, 14, 16, 10, 10, 10, 10, 12].forEach((w, i) => { wsDetail.getColumn(i + 1).width = w; });
+      [16, 10, 14, 16, 10, 10, 10, 10, 18].forEach((w, i) => { wsDetail.getColumn(i + 1).width = w; });
     }
 
     const buffer = await wb.xlsx.writeBuffer();

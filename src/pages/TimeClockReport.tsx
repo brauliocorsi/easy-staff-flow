@@ -18,6 +18,7 @@ import { TimeClockRecordDialog } from "@/components/timeclock/TimeClockRecordDia
 import { DailyOverviewTable } from "@/components/timeclock/DailyOverviewTable";
 import { MonthlyExportDialog } from "@/components/timeclock/MonthlyExportDialog";
 import { ApprovedAdvancesCard } from "@/components/salary-advances/SalaryAdvanceShared";
+import { dayOffWork } from "@/lib/dayOffWork";
 import { calculateWorkday, formatPunchTime, isPartTimeSchedule, minutesToHoursLabel, resolveTolerances, type Tolerances } from "@/lib/timeClock";
 
 type PeriodType = "day" | "week" | "month";
@@ -103,7 +104,7 @@ export default function TimeClockReport() {
       let scheduledMinutes = 0;
       let overtimeMinutes = 0;
       let lateMinutes = 0;
-      let status: "normal" | "late" | "overtime" | "absent" | "dayoff" | "incomplete" = isDayOff ? "dayoff" : "absent";
+      let status: "normal" | "late" | "overtime" | "absent" | "dayoff" | "dayoff_worked" | "incomplete" = isDayOff ? "dayoff" : "absent";
 
       if (calculated && normalized && (normalized.clock_in || normalized.lunch_out || normalized.lunch_in || normalized.clock_out)) {
         workedMinutes = calculated.observedWorked;
@@ -113,14 +114,22 @@ export default function TimeClockReport() {
         status = calculated.incomplete ? "incomplete" : calculated.diff > 0 ? "overtime" : calculated.diff < 0 ? "late" : "normal";
       }
 
+      // Trabalho em dia de folga (ex.: sábado): mostrar sempre as picagens e as horas.
+      const offWork = isDayOff ? dayOffWork(rec as any) : null;
+      if (offWork) {
+        workedMinutes = offWork.workedMinutes;
+        overtimeMinutes = offWork.workedMinutes;
+        status = offWork.complete ? "dayoff_worked" : "incomplete";
+      }
+
       return {
         date: dateStr,
         dayLabel: format(day, "EEE, dd/MM", { locale: pt }),
         isDayOff,
-        clockIn: normalized?.clock_in ?? null,
-        lunchOut: partTime ? null : (normalized?.lunch_out ?? null),
-        lunchIn: partTime ? null : (normalized?.lunch_in ?? null),
-        clockOut: partTime ? (normalized?.lunch_out ?? normalized?.clock_out ?? null) : (normalized?.clock_out ?? null),
+        clockIn: offWork ? offWork.clockIn : normalized?.clock_in ?? null,
+        lunchOut: offWork ? offWork.lunchOut : partTime ? null : (normalized?.lunch_out ?? null),
+        lunchIn: offWork ? offWork.lunchIn : partTime ? null : (normalized?.lunch_in ?? null),
+        clockOut: offWork ? offWork.clockOut : partTime ? (normalized?.lunch_out ?? normalized?.clock_out ?? null) : (normalized?.clock_out ?? null),
         workedMinutes,
         scheduledMinutes,
         overtimeMinutes,
@@ -135,8 +144,8 @@ export default function TimeClockReport() {
     const workDays = reportRows.filter((r) => !r.isDayOff);
     return {
       totalScheduled: workDays.reduce((s, r) => s + r.scheduledMinutes, 0),
-      totalWorked: workDays.reduce((s, r) => s + r.workedMinutes, 0),
-      totalOvertime: workDays.reduce((s, r) => s + r.overtimeMinutes, 0),
+      totalWorked: reportRows.reduce((s, r) => s + r.workedMinutes, 0),
+      totalOvertime: reportRows.reduce((s, r) => s + r.overtimeMinutes, 0),
       totalLate: workDays.reduce((s, r) => s + r.lateMinutes, 0),
       absences: workDays.filter((r) => r.status === "absent").length,
     };
@@ -148,6 +157,7 @@ export default function TimeClockReport() {
       case "overtime": return <Badge className="text-xs bg-amber-500 hover:bg-amber-600">Hora Extra</Badge>;
       case "absent": return <Badge variant="outline" className="text-xs text-destructive border-destructive">Falta</Badge>;
       case "dayoff": return <Badge variant="secondary" className="text-xs">Folga</Badge>;
+      case "dayoff_worked": return <Badge className="text-xs bg-amber-500 hover:bg-amber-600">Folga trabalhada</Badge>;
       case "incomplete": return <Badge variant="outline" className="text-xs">Incompleto</Badge>;
       default: return <Badge variant="outline" className="text-xs text-green-600 border-green-500">Normal</Badge>;
     }
@@ -293,7 +303,7 @@ export default function TimeClockReport() {
                     <TableRow><TableCell colSpan={11} className="text-center py-8 text-muted-foreground">Nenhum registro encontrado</TableCell></TableRow>
                   ) : (
                     reportRows.map((row) => (
-                      <TableRow key={row.date} className={row.isDayOff ? "opacity-50" : row.status === "absent" ? "bg-destructive/5" : ""}>
+                      <TableRow key={row.date} className={row.status === "dayoff" ? "opacity-50" : row.status === "absent" ? "bg-destructive/5" : ""}>
                         <TableCell className="font-medium">{row.dayLabel}</TableCell>
                         <TableCell>{formatPunchTime(row.clockIn)}</TableCell>
                         <TableCell>{formatPunchTime(row.lunchOut)}</TableCell>
